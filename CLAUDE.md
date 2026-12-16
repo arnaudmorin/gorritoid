@@ -8,12 +8,14 @@ comment, reply and vote subset of `../gorrit` (Go TUI). Single module `app`, pac
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-adb -s <serial> install -r app/build/outputs/apk/release/app-release.apk
+adb -s <serial> install -r app/build/outputs/apk/release/gorritoid-0.1.*-release.apk
 ```
 
 - Gradle 8.11.1 does not run on the default JDK 27: use `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`.
 - Lint must report 0 errors; warnings about newer dependency versions are expected.
-- `versionCode` = git commit count + 1.
+- `versionCode` = git commit count + 1, `versionName` = 0.1.<count>. All builds are signed with the
+  committed `keystore/release.jks` (password `gorritoid`), so CI and local builds install over each other.
+- Every push to `main` runs `.github/workflows/release.yml`: tests, lint, then GitHub release `v0.1.<count>`.
 - Judge speed on the release build (R8, baseline profiles); debug Compose builds are slow. The
   headless emulator renders in software, so its frame times say nothing about a phone.
 - The user's phone may be plugged in: always pass `-s` (or `ANDROID_SERIAL`) to adb.

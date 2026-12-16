@@ -8,14 +8,24 @@ diff viewers or AI review.
 
 ## Install
 
+Every push to `main` is tested, built and published as a GitHub release
+`v0.1.<commit count>`. Download the APK from the
+[latest release](https://github.com/arnaudmorin/gorritoid/releases/latest), or
+add `https://github.com/arnaudmorin/gorritoid` to
+[Obtainium](https://github.com/ImranR98/Obtainium) to get updates.
+
+To build it yourself (JDK 17 to 21):
+
 ```sh
 ./gradlew :app:assembleRelease
-adb install -r app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/gorritoid-0.1.*-release.apk
 ```
 
-Use the release build on a phone: Compose debug builds are much slower. The
-release build is signed with your local debug key, so either build installs
-over the other.
+Use the release build on a phone: Compose debug builds are much slower. All
+builds, local or CI, release or debug, are signed with `keystore/release.jks`,
+committed on purpose so each one installs over the last. The `versionCode` is
+the commit count plus one, so a local build of an older commit will not install
+over a newer release.
 
 ## Setup
 

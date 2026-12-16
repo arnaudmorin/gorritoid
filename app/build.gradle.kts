@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// versionCode = commit count + 1, the same on CI (full clone) and locally,
+// so every commit on main installs over the previous one.
 val gitCommitCount: Int = providers.exec {
     commandLine("git", "rev-list", "--count", "HEAD")
     isIgnoreExitValue = true
@@ -22,10 +24,23 @@ android {
         versionName = "0.1.$gitCommitCount"
     }
 
+    signingConfigs {
+        // The keystore is committed on purpose so every build (CI or local,
+        // release or debug) has the same signature and installs over the last.
+        create("release") {
+            storeFile = rootProject.file("keystore/release.jks")
+            storePassword = "gorritoid"
+            keyAlias = "gorritoid"
+            keyPassword = "gorritoid"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("release")
+        }
         release {
-            // Signed with the local debug key so it installs over a debug build.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -45,6 +60,8 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 }
+
+base.archivesName.set("gorritoid-${android.defaultConfig.versionName}")
 
 dependencies {
     implementation(libs.androidx.core.ktx)

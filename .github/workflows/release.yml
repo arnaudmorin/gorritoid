@@ -1,0 +1,62 @@
+name: Release
+
+# Every push to main tests, lints and builds the signed APK, then publishes it
+# as release v0.1.<commit count>, with versionCode = commit count + 1, so each
+# one installs over the last (and Obtainium picks it up).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the version is the commit count
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test, lint and build
+        # Maven Central sometimes answers 429 to shared runners: retry with a pause.
+        run: |
+          for i in 1 2 3; do
+            ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon && break
+            [ "$i" = 3 ] && exit 1
+            echo "Build failed (attempt $i), retrying in $((i * 60))s"; sleep $((i * 60))
+          done
+
+      - name: Name the release
+        run: |
+          VERSION=0.1.$(git rev-list --count HEAD)
+          APK=app/build/outputs/apk/release/gorritoid-$VERSION-release.apk
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify "$APK"
+          mkdir -p out && cp "$APK" out/gorritoid-$VERSION.apk
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gorritoid-apk
+          path: out/gorritoid-${{ env.VERSION }}.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: Gorritoid ${{ env.VERSION }}
+          body: Automatic build of ${{ github.sha }}.
+          files: out/gorritoid-${{ env.VERSION }}.apk
+          make_latest: true
