@@ -1,0 +1,424 @@
+package fr.amorin.gorritoid.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.HowToVote
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import fr.amorin.gorritoid.data.ChangeInfo
+import fr.amorin.gorritoid.data.ChangeMessageInfo
+import fr.amorin.gorritoid.data.Thread
+import fr.amorin.gorritoid.data.ageText
+import fr.amorin.gorritoid.data.bugUrl
+import fr.amorin.gorritoid.data.commentLocation
+import fr.amorin.gorritoid.data.displayPath
+import fr.amorin.gorritoid.data.inRange
+import fr.amorin.gorritoid.data.parseBugRefs
+import fr.amorin.gorritoid.data.resolvePlaceholders
+import fr.amorin.gorritoid.data.splitMessages
+import fr.amorin.gorritoid.data.voteLabels
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChangeScreen(state: ChangeState, selfId: Int, onBack: () -> Unit, onFile: (String?) -> Unit, onOpenChange: (String, Int) -> Unit) {
+    val context = LocalContext.current
+    var compose by remember { mutableStateOf<ComposeRequest?>(null) }
+    var voting by remember { mutableStateOf(false) }
+    val c = state.change
+    val canWrite = state.client.authenticated
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("${state.number}") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    if (c != null && canWrite) IconButton(onClick = state::toggleStar) {
+                        if (c.starred) Icon(Icons.Default.Star, "Unstar", tint = Palette.yellow) else Icon(Icons.Default.StarBorder, "Star")
+                    }
+                    IconButton(onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.client.changeUrl(state.project, state.number))))
+                    }) { Icon(Icons.Default.OpenInBrowser, "Open in browser") }
+                    IconButton(onClick = state::load) { Icon(Icons.Default.Refresh, "Refresh") }
+                },
+            )
+        },
+        bottomBar = {
+            if (c != null && canWrite) BottomAppBar {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = rowGap) {
+                    OutlinedButton(onClick = {
+                        compose = ComposeRequest("Message on change ${state.number}") { text, _ -> state.message(text) }
+                    }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.AutoMirrored.Filled.Comment, null)
+                        Gap()
+                        Text("Message")
+                    }
+                    Button(onClick = { voting = true }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.HowToVote, null)
+                        Gap()
+                        Text("Vote")
+                    }
+                }
+            }
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (state.loading || state.posting) LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.error?.let { ErrorText(it) }
+            if (c == null) {
+                if (state.loading) Centered { CircularProgressIndicator() }
+                return@Column
+            }
+            ChangeBody(
+                c, state, canWrite,
+                onFile = onFile,
+                onOpenChange = onOpenChange,
+                onReply = { t ->
+                    compose = ComposeRequest("Reply", subtitle = "${displayPath(t.path)} ${commentLocation(t.root)}", withResolve = true, resolved = !t.unresolved) { text, resolved ->
+                        state.reply(t, text, resolved)
+                    }
+                },
+                onDone = { t -> state.reply(t, "Done", resolved = true) },
+            )
+        }
+    }
+
+    compose?.let { ComposeDialog(it) { compose = null } }
+    if (voting && c != null) {
+        VoteDialog(voteLabels(c, selfId), onDismiss = { voting = false }) { labels, message -> state.vote(labels, message) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onFile: (String?) -> Unit, onOpenChange: (String, Int) -> Unit, onReply: (Thread) -> Unit, onDone: (Thread) -> Unit) {
+    val rev = c.currentRevisionInfo
+    val (humans, bots) = remember(c) { splitMessages(c.messages, state.settings.bots) }
+    val pad = Modifier.padding(horizontal = 16.dp)
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Column(pad.padding(top = 12.dp)) {
+                Text(c.subject, style = MaterialTheme.typography.titleLarge)
+                FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = rowGap, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    StatusBadge(c)
+                    if (c.isPrivate) Badge("private", Palette.red)
+                    if (c.starred) Badge("★ starred", Palette.yellow)
+                }
+                Meta("owner", c.owner.label)
+                Meta("project", c.project)
+                Meta("branch", c.branch)
+                if (c.topic.isNotEmpty()) Meta("topic", c.topic)
+                if (c.hashtags.isNotEmpty()) Meta("hashtags", c.hashtags.joinToString(", "))
+                Meta("updated", ageText(c.updated))
+                if (c.status == "MERGED" && c.submitter != null) Meta("submitted", "${c.submitter.label} ${ageText(c.submitted)}")
+                rev?.commit?.let { commit ->
+                    parseBugRefs(commit.message).forEach { ref ->
+                        val url = bugUrl(state.settings.bugUrl, ref.id)
+                        Row {
+                            Text("${ref.kind.lowercase()} bug ".padEnd(14), style = MaterialTheme.typography.bodySmall, color = Palette.muted, modifier = Modifier.width(90.dp))
+                            LinkText(url, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (c.labels.isNotEmpty()) {
+            item { SectionTitle("Labels", pad) }
+            items(c.labels.keys.sorted()) { name ->
+                val votes = c.labels.getValue(name).all.filter { it.value != 0 }
+                Row(pad.padding(vertical = 2.dp)) {
+                    Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(160.dp).padding(end = 8.dp))
+                    if (votes.isEmpty()) Text("no votes", color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
+                    else Column {
+                        votes.forEach { v ->
+                            Row {
+                                Text(signed(v.value), color = voteColor(v.value), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(32.dp))
+                                Text(v.account.label, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (c.submitRequirements.isNotEmpty()) {
+            item {
+                SectionTitle("Submit requirements", pad)
+                FlowRow(pad, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    c.submitRequirements.forEach { sr ->
+                        when (sr.status) {
+                            "SATISFIED", "OVERRIDDEN", "FORCED" -> Text("✔ ${sr.name}", color = Palette.green)
+                            "NOT_APPLICABLE" -> Text("– ${sr.name}", color = Palette.muted)
+                            else -> Text("✘ ${sr.name}", color = Palette.red)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionTitle("People", pad)
+            Column(pad) {
+                c.reviewers["REVIEWER"]?.takeIf { it.isNotEmpty() }?.let { Meta("reviewers", it.joinToString(", ") { a -> a.label }) }
+                c.reviewers["CC"]?.takeIf { it.isNotEmpty() }?.let { Meta("cc", it.joinToString(", ") { a -> a.label }) }
+                if (c.attentionSet.isNotEmpty()) {
+                    Meta("attention", c.attentionSet.values.joinToString("\n") { "${it.account.label}: ${resolvePlaceholders(it.reason, c)}" })
+                }
+            }
+        }
+
+        if (state.related.isNotEmpty()) {
+            val related = state.related
+            item { SectionTitle("Relation chain (${related.size})", pad) }
+            itemsIndexed(related, key = { _, r -> "rel:${r.changeNumber}" }) { i, r ->
+                val color = chainColor(related.last().changeNumber)
+                val current = r.changeNumber == c.number
+                val outdated = r.revisionNumber != r.currentRevisionNumber
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = !current) { onOpenChange(r.project.ifEmpty { c.project }, r.changeNumber) }
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${related.size - i}/${related.size}", style = Mono, color = color, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
+                    Text(
+                        r.commit.subject,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                        color = if (r.status == "MERGED" || r.status == "ABANDONED") Palette.muted else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    when {
+                        r.status == "MERGED" -> Badge("merged", Palette.green)
+                        r.status == "ABANDONED" -> Badge("abandoned", Palette.red)
+                        outdated -> Badge("needs rebase", Palette.yellow)
+                    }
+                }
+            }
+        }
+
+        rev?.commit?.let { commit ->
+            item {
+                SectionTitle("Commit message · patch set ${rev.number} · ${rev.uploader.label}", pad)
+                Quote(pad) { LinkText(commit.message.trimEnd(), style = Mono, softWrap = false, modifier = Modifier.horizontalScroll(rememberScrollState())) }
+            }
+        }
+
+        rev?.files?.let { files ->
+            val paths = orderedPaths(files.keys).filter { it != "/COMMIT_MSG" }
+            val unresolved = state.shownThreads.count { it.unresolved && it.path != "/PATCHSET_LEVEL" }
+            item {
+                Row(pad, verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(
+                        "Files (${paths.size}) · +${c.insertions} -${c.deletions}" + if (unresolved > 0) " · $unresolved unresolved" else "",
+                        Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onFile(null) }, modifier = Modifier.padding(top = 12.dp)) { Text("Open diff") }
+                }
+            }
+            items(paths) { p ->
+                val f = files.getValue(p)
+                val count = state.shownThreads.count { it.path == p }
+                Row(Modifier.fillMaxWidth().clickable { onFile(p) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        f.status, style = Mono, fontWeight = FontWeight.Bold, modifier = Modifier.width(18.dp),
+                        color = when (f.status) { "A" -> Palette.green; "D" -> Palette.red; else -> Palette.yellow },
+                    )
+                    Text(
+                        if (f.oldPath.isNotEmpty()) "${f.oldPath} → $p" else displayPath(p),
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (count > 0) {
+                        Icon(Icons.AutoMirrored.Outlined.Comment, "comments", tint = Palette.muted, modifier = Modifier.size(14.dp))
+                        Text(" $count  ", style = MaterialTheme.typography.labelSmall, color = Palette.muted)
+                    }
+                    if (f.binary) Text("binary", style = MaterialTheme.typography.labelSmall, color = Palette.muted)
+                    else {
+                        Text("+${f.linesInserted}", style = MaterialTheme.typography.labelSmall, color = Palette.green)
+                        Gap(4)
+                        Text("-${f.linesDeleted}", style = MaterialTheme.typography.labelSmall, color = Palette.red)
+                    }
+                }
+            }
+        }
+
+        val patchSetThreads = state.threads.filter { it.path == "/PATCHSET_LEVEL" }
+        if (patchSetThreads.isNotEmpty()) {
+            item { SectionTitle("Patch set comments", pad) }
+            items(patchSetThreads) { t ->
+                ThreadCard(t, c, canWrite, withContext = false, onReply = { onReply(t) }, onDone = { onDone(t) }, modifier = pad.padding(bottom = 8.dp))
+            }
+        }
+
+        if (humans.isNotEmpty()) {
+            item { SectionTitle("Messages (${humans.size})", pad) }
+            items(humans, key = { it.id }) { MessageItem(it, c, automated = false, modifier = pad) }
+        }
+        if (bots.isNotEmpty()) {
+            item {
+                TextButton(onClick = { state.showBots = !state.showBots }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                    Text((if (state.showBots) "Hide" else "Show") + " automated messages (${bots.size})")
+                }
+            }
+            if (state.showBots) items(bots, key = { it.id }) { MessageItem(it, c, automated = true, modifier = pad) }
+        }
+        item { Gap(48) }
+    }
+}
+
+@Composable
+private fun Meta(label: String, value: String) {
+    Row(Modifier.padding(vertical = 1.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.muted, modifier = Modifier.width(90.dp))
+        Text(value, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+fun Quote(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Row(modifier.height(IntrinsicSize.Min)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+        Column(
+            Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                .fillMaxWidth().padding(8.dp),
+        ) { content() }
+    }
+}
+
+private val jobResult = Regex("""\b(SUCCESS|FAILURE|POST_FAILURE|RETRY_LIMIT|TIMED_OUT|NODE_FAILURE|ERROR|SKIPPED|ABORTED)\b""")
+
+@Composable
+private fun MessageItem(msg: ChangeMessageInfo, c: ChangeInfo, automated: Boolean, modifier: Modifier) {
+    Column(modifier.padding(bottom = 12.dp)) {
+        val meta = buildString {
+            append(msg.date?.let(dateFormat::format) ?: "")
+            append(" · ").append(ageText(msg.date))
+            if (msg.revisionNumber > 0) append(" · PS").append(msg.revisionNumber)
+            if (msg.tag.isNotEmpty()) append(" · ").append(msg.tag.removePrefix("autogenerated:"))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(msg.author?.label ?: "Gerrit", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
+                color = if (automated) Palette.muted else MaterialTheme.colorScheme.onSurface)
+            Gap()
+            Text(meta, style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val text = resolvePlaceholders(msg.message.trim(), c)
+        Quote(Modifier.padding(top = 4.dp)) {
+            if (automated) {
+                text.lines().forEach { line ->
+                    val result = jobResult.find(line)?.value
+                    Text(
+                        line, style = Mono,
+                        color = when (result) {
+                            null -> MaterialTheme.colorScheme.onSurface
+                            "SUCCESS" -> Palette.green
+                            "SKIPPED", "ABORTED" -> Palette.muted
+                            else -> Palette.red
+                        },
+                    )
+                }
+            } else LinkText(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+fun ThreadCard(t: Thread, change: ChangeInfo?, canWrite: Boolean, withContext: Boolean, onReply: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedCard(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (t.unresolved) "●" else "✔", color = if (t.unresolved) Palette.red else Palette.green)
+                Gap(6)
+                Text(
+                    commentLocation(t.root) + (if (t.root.side == "PARENT") " base" else "") + " · PS${t.root.patchSet}",
+                    style = MaterialTheme.typography.labelMedium, color = Palette.yellow,
+                )
+            }
+            if (withContext && t.root.context.isNotEmpty()) {
+                Column(Modifier.padding(vertical = 6.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(4.dp)) {
+                    t.root.context.forEach { cl ->
+                        val hit = inRange(t.root, cl.lineNumber)
+                        Text(
+                            "%4d  %s".format(cl.lineNumber, cl.text.replace("\t", "    ")),
+                            style = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (hit) MaterialTheme.colorScheme.onSurface else Palette.muted,
+                            fontWeight = if (hit) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+            t.comments.forEach { cm ->
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(cm.author?.label ?: "unknown", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                    Gap(6)
+                    Text(ageText(cm.updated), style = MaterialTheme.typography.labelSmall, color = Palette.muted)
+                }
+                LinkText(resolvePlaceholders(cm.message.trim(), change), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (canWrite) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onReply) { Text("Reply") }
+                    if (t.unresolved) TextButton(onClick = onDone) { Text("Done") }
+                }
+            }
+        }
+    }
+}

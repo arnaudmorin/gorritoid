@@ -1,0 +1,7 @@
+-keepattributes *Annotation*, InnerClasses
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-keep,includedescriptorclasses class fr.amorin.gorritoid.**$$serializer { *; }
+-keepclassmembers class fr.amorin.gorritoid.** { *** Companion; }
+-keepclasseswithmembers class fr.amorin.gorritoid.** { kotlinx.serialization.KSerializer serializer(...); }

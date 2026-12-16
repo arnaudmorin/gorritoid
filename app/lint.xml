@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- aapt needs the v26 qualifier on adaptive icons. -->
+    <issue id="ObsoleteSdkInt" severity="ignore" />
+    <!-- allowBackup="false" already covers Android 8 to 11. -->
+    <issue id="DataExtractionRules" severity="ignore" />
+</lint>
