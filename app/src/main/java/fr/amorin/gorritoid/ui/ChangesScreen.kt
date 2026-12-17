@@ -145,7 +145,7 @@ fun ChangesScreen(state: ListState, selfId: Int, onOpen: (ChangeInfo) -> Unit, o
             }
             LaunchedEffect(nearEnd, state.changes.size) { if (nearEnd) state.loadMore() }
 
-            PullToRefreshBox(isRefreshing = state.loading && state.changes.isEmpty(), onRefresh = state::refresh, modifier = Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing = state.pulling || (state.loading && state.changes.isEmpty()), onRefresh = state::pullRefresh, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     if (!state.loading && state.changes.isEmpty() && state.error == null) {
                         item { Centered { Text("No changes", color = Palette.muted) } }

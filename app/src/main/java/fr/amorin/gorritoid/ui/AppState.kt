@@ -35,6 +35,7 @@ import fr.amorin.gorritoid.data.diffRows
 import fr.amorin.gorritoid.data.expandFold
 import fr.amorin.gorritoid.data.threads
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -166,6 +167,10 @@ class ListState(
 
     var loading by mutableStateOf(false)
         private set
+
+    /** A pull to refresh is running: the indicator shows until it ends, and hides only on that change. */
+    var pulling by mutableStateOf(false)
+        private set
     var error by mutableStateOf<String?>(null)
         private set
     private var stale = false
@@ -210,6 +215,11 @@ class ListState(
         update()
     }
 
+    fun pullRefresh() {
+        pulling = true
+        refresh()
+    }
+
     fun refresh() {
         job?.cancel()
         loading = true
@@ -221,8 +231,9 @@ class ListState(
                     keepPosition { raw = it }
                     loadChains()
                 }
-                .onFailure { error = it.message }
+                .onFailure { if (it is CancellationException) throw it else error = it.message }
             loading = false
+            pulling = false
         }
     }
 
@@ -235,7 +246,7 @@ class ListState(
                     raw = raw + more.filter { m -> raw.none { it.id == m.id } }
                     loadChains()
                 }
-                .onFailure { error = it.message }
+                .onFailure { if (it is CancellationException) throw it else error = it.message }
             loading = false
         }
     }
