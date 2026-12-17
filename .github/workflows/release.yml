@@ -19,16 +19,17 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # the version is the commit count
 
-      - uses: actions/setup-java@v4
+      # setup-java caches Gradle itself: gradle/actions v6 moved caching into a
+      # proprietary component with its own terms of use.
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-
-      - uses: gradle/actions/setup-gradle@v4
+          cache: gradle
 
       - name: Test, lint and build
         # Maven Central sometimes answers 429 to shared runners: retry with a pause.
@@ -47,12 +48,12 @@ jobs:
           mkdir -p out && cp "$APK" out/gorritoid-$VERSION.apk
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gorritoid-apk
           path: out/gorritoid-${{ env.VERSION }}.apk
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
