@@ -183,6 +183,8 @@ data class CommentInfo(
     val line: Int = 0,
     val range: CommentRange? = null,
     @SerialName("in_reply_to") val inReplyTo: String = "",
+    /** The change message this comment was posted with. */
+    @SerialName("change_message_id") val changeMessageId: String = "",
     val message: String = "",
     val updated: GerritTime? = null,
     val author: AccountInfo? = null,

@@ -57,7 +57,9 @@ The search icon runs an ad-hoc query, prefilled with the current tab's.
 Each row shows the status, the Code-Review, Verified and Workflow votes
 (`+2-1` when both a +2 and a -1 are present, bold at the label's limit),
 your own votes, unresolved comments and a star toggle. Pull to refresh;
-scrolling to the end loads more.
+scrolling to the end loads more. The list keeps its place when it refreshes or you come back
+from a change: an updated change moves to the top, the screen stays where
+it was.
 
 Changes in a relation chain show their place in it before the subject, `1/3`
 being the bottom of a chain of three, with a stripe in the chain's colour
@@ -67,10 +69,14 @@ the chain sits where its most recently updated member would.
 ### Change
 
 Header, labels with every vote, submit requirements, reviewers and attention
-set, the relation chain (tap a change to open it), the commit message, files with their comment counts, patch set comments,
-and messages, newest first. Inline comments are shown in the diff, under
-their line. Links in messages and comments open in
-the browser.
+set, the relation chain (tap a change to open it), the commit message (sized
+so 72 columns fit, longer lines wrap), files with their comment counts,
+unresolved patch set comments, and messages, newest first.
+
+Each message lists the comments posted with it, as Gerrit's web UI does: the
+file and line, the commented line of code, and the text; tap one to reply to
+its thread. Inline comments also show in the diff, under their line. Links in
+messages and comments open in the browser.
 
 - **Message** posts a message on the change.
 - **Vote** lists the labels you may vote on, preselecting your current vote,

@@ -1,5 +1,8 @@
 package fr.amorin.gorritoid.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -229,3 +232,25 @@ fun Centered(content: @Composable () -> Unit) =
     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { content() }
 
 val rowGap = Arrangement.spacedBy(8.dp)
+
+data class CodeStyle(val text: TextStyle, val gutterIndent: TextUnit)
+
+/**
+ * [Mono] scaled down, never up, so that [gutter] + [columns] characters fit
+ * in [widthPx]; [CodeStyle.gutterIndent] is the gutter's width.
+ */
+@Composable
+fun rememberCodeStyle(widthPx: Int, columns: Int, gutter: Int = 0): CodeStyle {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(widthPx, columns, gutter, density) {
+        val probe = "0".repeat(100)
+        val charPx = measurer.measure(probe, Mono, softWrap = false).size.width / probe.length.toFloat()
+        val scale = (widthPx / (charPx * (gutter + columns))).coerceAtMost(1f)
+        val size = Mono.fontSize * scale
+        CodeStyle(
+            text = Mono.copy(fontSize = size, lineHeight = size * 1.3f),
+            gutterIndent = with(density) { (charPx * scale * gutter).toSp() },
+        )
+    }
+}

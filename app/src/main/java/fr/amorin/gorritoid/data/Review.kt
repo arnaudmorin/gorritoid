@@ -48,6 +48,22 @@ fun commentLocation(c: CommentInfo): String = when {
 fun inRange(c: CommentInfo, line: Int): Boolean =
     if (c.range != null) line in c.range.startLine..c.range.endLine else line == c.line
 
+/**
+ * The comments each change message posted, by message id, as Gerrit's web UI
+ * lists them under the message: patch set comments, then the commit message,
+ * then files by path, each by line. Comments come keyed by path from Gerrit.
+ */
+fun commentsByMessage(byPath: Map<String, List<CommentInfo>>): Map<String, List<CommentInfo>> =
+    byPath.flatMap { (path, cs) -> cs.map { if (it.path.isEmpty()) it.copy(path = path) else it } }
+        .filter { it.changeMessageId.isNotEmpty() }
+        .sortedWith(compareBy({ it.path != "/PATCHSET_LEVEL" }, { it.path != "/COMMIT_MSG" }, { it.path }, { it.line }, { it.updated }))
+        .groupBy { it.changeMessageId }
+
+private val commentCount = Regex("""\n*\(\d+ comments?\)\s*$""")
+
+/** A message's text without Gerrit's trailing "(N comments)" line, for when the comments are listed under it. */
+fun withoutCommentCount(text: String): String = text.replace(commentCount, "")
+
 fun displayPath(path: String) = when (path) {
     "/PATCHSET_LEVEL" -> "Patch set comments"
     "/COMMIT_MSG" -> "Commit message"

@@ -1,5 +1,9 @@
 package fr.amorin.gorritoid.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import fr.amorin.gorritoid.data.withoutCommentCount
+import fr.amorin.gorritoid.data.CommentInfo
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -153,7 +157,7 @@ private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onF
     val (humans, bots) = remember(c) { splitMessages(c.messages, state.settings.bots) }
     val pad = Modifier.padding(horizontal = 16.dp)
 
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = state.listState) {
         item {
             Column(pad.padding(top = 12.dp)) {
                 Text(c.subject, style = MaterialTheme.typography.titleLarge)
@@ -258,7 +262,13 @@ private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onF
         rev?.commit?.let { commit ->
             item {
                 SectionTitle("Commit message · patch set ${rev.number} · ${rev.uploader.label}", pad)
-                Quote(pad) { LinkText(commit.message.trimEnd(), style = Mono, softWrap = false, modifier = Modifier.horizontalScroll(rememberScrollState())) }
+                // Sized so a 72-column commit message fits; longer lines wrap.
+                // Measured outside Quote, which sizes its bar with intrinsics.
+                BoxWithConstraints(pad) {
+                    val inner = constraints.maxWidth - with(LocalDensity.current) { QUOTE_INSET.roundToPx() }
+                    val code = rememberCodeStyle(inner, COMMIT_COLUMNS)
+                    Quote { LinkText(commit.message.trimEnd(), style = code.text) }
+                }
             }
         }
 
@@ -300,9 +310,11 @@ private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onF
             }
         }
 
-        val patchSetThreads = state.threads.filter { it.path == "/PATCHSET_LEVEL" }
+        // Every comment is listed under its message; unresolved patch set
+        // comments also show here, where they can be marked done.
+        val patchSetThreads = state.threads.filter { it.path == "/PATCHSET_LEVEL" && it.unresolved }
         if (patchSetThreads.isNotEmpty()) {
-            item { SectionTitle("Patch set comments", pad) }
+            item { SectionTitle("Unresolved patch set comments", pad) }
             items(patchSetThreads) { t ->
                 ThreadCard(t, c, canWrite, withContext = false, onReply = { onReply(t) }, onDone = { onDone(t) }, modifier = pad.padding(bottom = 8.dp))
             }
@@ -310,7 +322,7 @@ private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onF
 
         if (humans.isNotEmpty()) {
             item { SectionTitle("Messages (${humans.size})", pad) }
-            items(humans, key = { it.id }) { MessageItem(it, c, automated = false, modifier = pad) }
+            items(humans, key = { it.id }) { MessageItem(it, c, state, canWrite, automated = false, onReply = onReply, modifier = pad) }
         }
         if (bots.isNotEmpty()) {
             item {
@@ -318,7 +330,7 @@ private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onF
                     Text((if (state.showBots) "Hide" else "Show") + " automated messages (${bots.size})")
                 }
             }
-            if (state.showBots) items(bots, key = { it.id }) { MessageItem(it, c, automated = true, modifier = pad) }
+            if (state.showBots) items(bots, key = { it.id }) { MessageItem(it, c, state, canWrite, automated = true, onReply = onReply, modifier = pad) }
         }
         item { Gap(48) }
     }
@@ -346,7 +358,11 @@ fun Quote(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 private val jobResult = Regex("""\b(SUCCESS|FAILURE|POST_FAILURE|RETRY_LIMIT|TIMED_OUT|NODE_FAILURE|ERROR|SKIPPED|ABORTED)\b""")
 
 @Composable
-private fun MessageItem(msg: ChangeMessageInfo, c: ChangeInfo, automated: Boolean, modifier: Modifier) {
+private fun MessageItem(
+    msg: ChangeMessageInfo, c: ChangeInfo, state: ChangeState, canWrite: Boolean, automated: Boolean,
+    onReply: (Thread) -> Unit, modifier: Modifier,
+) {
+    val comments = state.messageComments[msg.id].orEmpty()
     Column(modifier.padding(bottom = 12.dp)) {
         val meta = buildString {
             append(msg.date?.let(dateFormat::format) ?: "")
@@ -360,7 +376,7 @@ private fun MessageItem(msg: ChangeMessageInfo, c: ChangeInfo, automated: Boolea
             Gap()
             Text(meta, style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val text = resolvePlaceholders(msg.message.trim(), c)
+        val text = resolvePlaceholders(msg.message.trim().let { if (comments.isNotEmpty()) withoutCommentCount(it) else it }, c)
         Quote(Modifier.padding(top = 4.dp)) {
             if (automated) {
                 text.lines().forEach { line ->
@@ -376,9 +392,41 @@ private fun MessageItem(msg: ChangeMessageInfo, c: ChangeInfo, automated: Boolea
                     )
                 }
             } else LinkText(text, style = MaterialTheme.typography.bodyMedium)
+            comments.forEach { cm ->
+                val thread = state.threads.firstOrNull { t -> t.comments.any { it.id == cm.id } }
+                MessageComment(cm, c, onClick = thread?.takeIf { canWrite }?.let { t -> { onReply(t) } })
+            }
         }
     }
 }
+
+/** A comment as posted with a message: where it is, the line it is on, and the text. Tap to reply. */
+@Composable
+private fun MessageComment(cm: CommentInfo, c: ChangeInfo, onClick: (() -> Unit)?) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        val where = when (cm.path) {
+            "/PATCHSET_LEVEL" -> "Patch set ${cm.patchSet}"
+            else -> displayPath(cm.path).substringAfterLast('/') + (if (cm.line > 0 || cm.range != null) ":" + commentLocation(cm).removePrefix("L") else "") +
+                (if (cm.side == "PARENT") " base" else "") + " · PS${cm.patchSet}"
+        }
+        Text(where, style = MaterialTheme.typography.labelMedium, color = Palette.yellow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        cm.context.firstOrNull { inRange(cm, it.lineNumber) }?.let { cl ->
+            Text(
+                cl.text.replace("\t", "    ").trim(), style = Mono, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
+        }
+        LinkText(resolvePlaceholders(cm.message.trim(), c), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private const val COMMIT_COLUMNS = 72
+
+/** Width Quote takes from its content: the bar and the padding on both sides. */
+private val QUOTE_INSET = 3.dp + 8.dp * 2
 
 @Composable
 fun ThreadCard(t: Thread, change: ChangeInfo?, canWrite: Boolean, withContext: Boolean, onReply: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {

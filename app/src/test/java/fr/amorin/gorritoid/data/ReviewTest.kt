@@ -93,6 +93,30 @@ class ReviewTest {
     }
 
     @Test
+    fun commentsGoUnderTheMessageThatPostedThem() {
+        val byPath = mapOf(
+            "b.py" to listOf(
+                CommentInfo(id = "b9", line = 9, changeMessageId = "m1"),
+                CommentInfo(id = "b2", line = 2, changeMessageId = "m1"),
+            ),
+            "/PATCHSET_LEVEL" to listOf(CommentInfo(id = "ps", changeMessageId = "m1")),
+            "a.py" to listOf(CommentInfo(id = "a1", line = 1, changeMessageId = "m2"), CommentInfo(id = "draftish", line = 3)),
+        )
+        val got = commentsByMessage(byPath)
+        assertEquals(listOf("ps", "b2", "b9"), got.getValue("m1").map { it.id })
+        assertEquals("b.py", got.getValue("m1")[1].path)
+        assertEquals(listOf("a1"), got.getValue("m2").map { it.id })
+        assertEquals(setOf("m1", "m2"), got.keys)
+    }
+
+    @Test
+    fun commentCountLineIsDropped() {
+        assertEquals("Patch Set 3: Code-Review-1", withoutCommentCount("Patch Set 3: Code-Review-1\n\n(6 comments)"))
+        assertEquals("Patch Set 1:", withoutCommentCount("Patch Set 1:\n\n(1 comment)\n"))
+        assertEquals("Looks good (2 comments) to me\nok", withoutCommentCount("Looks good (2 comments) to me\nok"))
+    }
+
+    @Test
     fun statusFilter() {
         assertEquals("(owner:self) status:open", StatusFilter.OPEN.apply("owner:self"))
         assertEquals("owner:self", StatusFilter.ALL.apply("owner:self"))

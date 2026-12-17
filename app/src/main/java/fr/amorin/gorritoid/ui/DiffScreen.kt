@@ -109,7 +109,7 @@ fun DiffScreen(state: PatchSetState, onBack: () -> Unit) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (state.loading || change.posting) LinearProgressIndicator(Modifier.fillMaxWidth())
             BoxWithConstraints(Modifier.fillMaxSize()) {
-            val code = rememberCodeStyle(constraints.maxWidth - with(LocalDensity.current) { (LINE_PADDING * 2).roundToPx() })
+            val code = rememberCodeStyle(constraints.maxWidth - with(LocalDensity.current) { (LINE_PADDING * 2).roundToPx() }, COLUMNS, GUTTER)
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 state.files.forEach { f ->
                     fileSection(
@@ -252,24 +252,6 @@ private const val GUTTER = 6
 private val LINE_PADDING = 4.dp
 
 /** Monospace style sized so [GUTTER] + [COLUMNS] characters fill the width, and the gutter's width for wrapped lines. */
-data class CodeStyle(val text: TextStyle, val gutterIndent: TextUnit)
-
-@Composable
-private fun rememberCodeStyle(widthPx: Int): CodeStyle {
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    return remember(widthPx, density) {
-        val probe = "0".repeat(100)
-        val charPx = measurer.measure(probe, Mono, softWrap = false).size.width / probe.length.toFloat()
-        val scale = (widthPx / (charPx * (GUTTER + COLUMNS))).coerceAtMost(1f)
-        val size = Mono.fontSize * scale
-        CodeStyle(
-            text = Mono.copy(fontSize = size, lineHeight = size * 1.3f),
-            gutterIndent = with(density) { (charPx * scale * GUTTER).toSp() },
-        )
-    }
-}
-
 /**
  * One layout per line: a muted gutter with the new line number (the old one
  * for a removed line) and the sign, then the code, wrapped lines indented

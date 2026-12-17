@@ -1,5 +1,6 @@
 package fr.amorin.gorritoid.ui
 
+import androidx.compose.foundation.lazy.LazyListState
 import android.app.Application
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import fr.amorin.gorritoid.data.ChainPos
 import fr.amorin.gorritoid.data.ChangeInfo
 import fr.amorin.gorritoid.data.RelatedChange
 import fr.amorin.gorritoid.data.chainPositions
+import fr.amorin.gorritoid.data.commentsByMessage
 import fr.amorin.gorritoid.data.groupChains
 import fr.amorin.gorritoid.data.CommentInfo
 import fr.amorin.gorritoid.data.CommentInput
@@ -141,6 +143,9 @@ class ListState(
     val filters: List<Filter>,
     private val report: (String) -> Unit,
 ) {
+    /** Kept here, not in the screen, so the list stays put while a change is open. */
+    val listState = LazyListState()
+
     var tab by mutableStateOf(0)
         private set
     var status by mutableStateOf(StatusFilter.OPEN)
@@ -179,17 +184,30 @@ class ListState(
     fun selectTab(i: Int) {
         tab = i
         search = null
+        listState.requestScrollToItem(0)
         refresh()
     }
 
     fun selectStatus(s: StatusFilter) {
         status = s
+        listState.requestScrollToItem(0)
         refresh()
     }
 
     fun runSearch(q: String) {
         search = q.trim().ifEmpty { null }
+        listState.requestScrollToItem(0)
         refresh()
+    }
+
+    /**
+     * Applies a change that may reorder the list, keeping the screen where it
+     * was: by default the list follows the first visible change, which jumps
+     * to the top when that change was just updated.
+     */
+    private fun keepPosition(update: () -> Unit) {
+        listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        update()
     }
 
     fun refresh() {
@@ -200,7 +218,7 @@ class ListState(
         job = scope.launch {
             runCatching { client.queryChanges(status.apply(query), PAGE) }
                 .onSuccess {
-                    raw = it
+                    keepPosition { raw = it }
                     loadChains()
                 }
                 .onFailure { error = it.message }
@@ -239,7 +257,7 @@ class ListState(
                     val found = chainPositions(related, listed.keys)
                     chainsSeen[c.number] = c.updated
                     found.keys.forEach { n -> chainsSeen[n] = listed[n]?.updated }
-                    chains = (chains - c.number) + found
+                    keepPosition { chains = (chains - c.number) + found }
                 }
             }
         }
@@ -275,9 +293,16 @@ class ChangeState(
     private val changed: () -> Unit,
 ) {
     val id = changeId(project, number)
+    /** Kept here so the page stays put while the diff is open. */
+    val listState = LazyListState()
+
     var change by mutableStateOf<ChangeInfo?>(null)
         private set
     var threads by mutableStateOf<List<Thread>>(emptyList())
+        private set
+
+    /** Comments by the id of the change message that posted them. */
+    var messageComments by mutableStateOf<Map<String, List<CommentInfo>>>(emptyMap())
         private set
 
     /** The relation chain, top first; empty when the change stands alone. */
@@ -314,6 +339,7 @@ class ChangeState(
                 change = c
                 ported = p.mapValues { (_, list) -> list.associateBy { it.id } }
                 threads = threads(cs)
+                messageComments = commentsByMessage(cs)
             }.onFailure { error = it.message }
             loading = false
         }

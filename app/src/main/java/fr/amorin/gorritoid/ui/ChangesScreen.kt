@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -137,7 +136,7 @@ fun ChangesScreen(state: ListState, selfId: Int, onOpen: (ChangeInfo) -> Unit, o
                 }
             }
             state.error?.let { ErrorText(it) }
-            val listState = rememberLazyListState()
+            val listState = state.listState
             val nearEnd by remember {
                 derivedStateOf {
                     val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -145,7 +144,6 @@ fun ChangesScreen(state: ListState, selfId: Int, onOpen: (ChangeInfo) -> Unit, o
                 }
             }
             LaunchedEffect(nearEnd, state.changes.size) { if (nearEnd) state.loadMore() }
-            LaunchedEffect(state.query, state.status) { listState.scrollToItem(0) }
 
             PullToRefreshBox(isRefreshing = state.loading && state.changes.isEmpty(), onRefresh = state::refresh, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
@@ -173,7 +171,7 @@ private fun ChangeRow(c: ChangeInfo, chain: ChainPos?, slot: Int?, selfId: Int, 
     val color = chain?.let { chainColor(slot ?: it.base) }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(color ?: Color.Transparent))
-        Column(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp)) {
+        Column(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
             val subject = buildAnnotatedString {
                 if (chain != null && color != null) {
                     withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) { append(chain.tag) }
@@ -181,12 +179,12 @@ private fun ChangeRow(c: ChangeInfo, chain: ChainPos?, slot: Int?, selfId: Int, 
                 }
                 append(c.subject)
             }
-            Text(subject, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(subject, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 "${c.number} · ${c.project.substringAfterLast('/')} · ${c.owner.label} · ${age(c.updated)}",
-                style = MaterialTheme.typography.bodySmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatusBadge(c)
                 LIST_LABELS.forEach { name -> if (c.labels.containsKey(name)) VoteCell(labelAbbrev(name), c.labels[name]) }
                 val mine = myVotes(c, selfId, LIST_LABELS)
