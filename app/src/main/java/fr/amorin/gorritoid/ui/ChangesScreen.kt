@@ -1,5 +1,8 @@
 package fr.amorin.gorritoid.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,7 +24,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -44,18 +46,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -73,23 +69,23 @@ private val LIST_LABELS = listOf("Code-Review", "Verified", "Workflow")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangesScreen(state: ListState, selfId: Int, onOpen: (ChangeInfo) -> Unit, onSettings: () -> Unit) {
-    var searching by rememberSaveable { mutableStateOf(false) }
-    var searchText by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    val searching = state.searchOpen
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     fun submit() {
         keyboard?.hide()
-        state.runSearch(searchText.text)
+        state.runSearch(state.searchText.text)
     }
-    LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
+    LaunchedEffect(searching) { if (searching && state.search == null) searchFocus.requestFocus() }
+    BackHandler(enabled = searching) { state.closeSearch() }
 
     Scaffold(topBar = {
         if (searching) {
             TopAppBar(
                 title = {
                     TextField(
-                        value = searchText,
-                        onValueChange = { searchText = it },
+                        value = state.searchText,
+                        onValueChange = { state.searchText = it },
                         singleLine = true,
                         placeholder = { Text("project:foo status:open …") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -102,10 +98,7 @@ fun ChangesScreen(state: ListState, selfId: Int, onOpen: (ChangeInfo) -> Unit, o
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        searching = false
-                        if (state.search != null) state.selectTab(state.tab)
-                    }) { Icon(Icons.Default.Close, "Close search") }
+                    IconButton(onClick = state::closeSearch) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to tabs") }
                 },
                 actions = { IconButton(onClick = ::submit) { Icon(Icons.Default.Search, "Search") } },
             )
@@ -113,10 +106,7 @@ fun ChangesScreen(state: ListState, selfId: Int, onOpen: (ChangeInfo) -> Unit, o
             TopAppBar(
                 title = { Text("Gorritoid") },
                 actions = {
-                    IconButton(onClick = {
-                        searchText = TextFieldValue(state.query, TextRange(state.query.length))
-                        searching = true
-                    }) { Icon(Icons.Default.Search, "Search") }
+                    IconButton(onClick = state::openSearch) { Icon(Icons.Default.Search, "Search") }
                     IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
                 },
             )

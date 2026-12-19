@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
                     when (val screen = vm.stack.lastOrNull()) {
                         null, Screen.Setup -> SetupScreen(vm.settings, canGoBack = vm.stack.size > 1, onBack = { vm.back() }, onSave = vm::saveSettings)
                         is Screen.Changes -> ChangesScreen(screen.state, selfId, onOpen = { vm.openChange(it.project, it.number) }, onSettings = vm::openSetup)
-                        is Screen.Change -> ChangeScreen(screen.state, selfId, onBack = { vm.back() }, onFile = { vm.openDiff(screen.state, it) }, onOpenChange = vm::openChange)
+                        is Screen.Change -> ChangeScreen(screen.state, selfId, onBack = { vm.back() }, onFile = { vm.openDiff(screen.state, it) }, onOpenChange = vm::openLinkedChange)
                         is Screen.Diff -> DiffScreen(screen.state, onBack = { vm.back() })
                     }
                     vm.message?.let { text ->

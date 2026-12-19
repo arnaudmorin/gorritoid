@@ -53,7 +53,8 @@ Settings stay in the app's private storage and are excluded from backups.
 ### Change list
 
 Tabs run your queries, the chips narrow them to open, merged or all changes.
-The search icon runs an ad-hoc query, prefilled with the current tab's.
+The search icon runs an ad-hoc query, prefilled with the current tab's. The
+back arrow, or the system Back, leaves the search and returns to the tabs.
 Each row shows the status, the Code-Review, Verified and Workflow votes
 (`+2-1` when both a +2 and a -1 are present, bold at the label's limit),
 your own votes, unresolved comments and a star toggle. Pull to refresh;
@@ -69,7 +70,8 @@ the chain sits where its most recently updated member would.
 ### Change
 
 Header, labels with every vote, submit requirements, reviewers and attention
-set, the relation chain (tap a change to open it), the commit message (sized
+set, the relation chain (tap a change to open it in place of this one, so Back
+still returns to the list), the commit message (sized
 so 72 columns fit, longer lines wrap), files with their comment counts,
 unresolved patch set comments, and messages, newest first.
 

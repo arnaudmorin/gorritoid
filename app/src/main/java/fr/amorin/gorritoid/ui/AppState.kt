@@ -1,5 +1,7 @@
 package fr.amorin.gorritoid.ui
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.lazy.LazyListState
 import android.app.Application
 import androidx.compose.runtime.derivedStateOf
@@ -115,6 +117,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Screen.Diff(PatchSetState(it, change, path).also { d -> d.load() })
     }
 
+    /**
+     * Opens a change linked from another one (its relation chain) in place of
+     * it and of any diff above it, so back still returns to the list.
+     */
+    fun openLinkedChange(project: String, number: Int) {
+        while (stack.lastOrNull().let { it is Screen.Change || it is Screen.Diff }) {
+            scopes.remove(stack.removeAt(stack.lastIndex))?.cancel()
+        }
+        openChange(project, number)
+    }
+
     fun back(): Boolean {
         if (stack.size <= 1) return false
         val top = stack.removeAt(stack.lastIndex)
@@ -153,6 +166,11 @@ class ListState(
         private set
     var search by mutableStateOf<String?>(null)
         private set
+
+    /** The search bar is shown in place of the tabs; kept here so it survives opening a change. */
+    var searchOpen by mutableStateOf(false)
+        private set
+    var searchText by mutableStateOf(TextFieldValue(""))
 
     /** Changes in the server's order; [changes] is the same list with chains grouped. */
     private var raw by mutableStateOf<List<ChangeInfo>>(emptyList())
@@ -197,6 +215,17 @@ class ListState(
         status = s
         listState.requestScrollToItem(0)
         refresh()
+    }
+
+    fun openSearch() {
+        searchText = TextFieldValue(query, TextRange(query.length))
+        searchOpen = true
+    }
+
+    /** Back to the tabs, reloading the current tab if a search had replaced it. */
+    fun closeSearch() {
+        searchOpen = false
+        if (search != null) selectTab(tab)
     }
 
     fun runSearch(q: String) {
