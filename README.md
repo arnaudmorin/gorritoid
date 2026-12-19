@@ -89,6 +89,9 @@ of each CI pipeline (Zuul's `check`, `gate`, …): passed out of total jobs, the
 failed jobs with their result and duration (non-voting ones marked `nv`), and
 the passed jobs folded. Tap the summary for the buildset, a job for its build.
 
+- **Mark ready for review** / **Mark work in progress**, next to the status
+  on your own open changes, switches the change; going ready notifies its
+  reviewers.
 - **Message** posts a message on the change.
 - **Vote** lists the labels you may vote on, preselecting your current vote,
   with an optional message.

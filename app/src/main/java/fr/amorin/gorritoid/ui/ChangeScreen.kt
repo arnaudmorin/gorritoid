@@ -1,5 +1,6 @@
 package fr.amorin.gorritoid.ui
 
+import androidx.compose.material3.AssistChip
 import fr.amorin.gorritoid.data.latestCiReports
 import fr.amorin.gorritoid.data.CiReport
 import fr.amorin.gorritoid.data.CiJob
@@ -136,6 +137,7 @@ fun ChangeScreen(state: ChangeState, selfId: Int, onBack: () -> Unit, onFile: (S
             }
             ChangeBody(
                 c, state, canWrite,
+                isOwner = canWrite && selfId != 0 && c.owner.accountId == selfId,
                 onFile = onFile,
                 onOpenChange = onOpenChange,
                 onReply = { t ->
@@ -156,7 +158,7 @@ fun ChangeScreen(state: ChangeState, selfId: Int, onBack: () -> Unit, onFile: (S
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onFile: (String?) -> Unit, onOpenChange: (String, Int) -> Unit, onReply: (Thread) -> Unit, onDone: (Thread) -> Unit) {
+private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, isOwner: Boolean, onFile: (String?) -> Unit, onOpenChange: (String, Int) -> Unit, onReply: (Thread) -> Unit, onDone: (Thread) -> Unit) {
     val rev = c.currentRevisionInfo
     val (humans, bots) = remember(c) { splitMessages(c.messages, state.settings.bots) }
     val ciReports = remember(c) { latestCiReports(c.messages) }
@@ -170,6 +172,14 @@ private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onF
                     StatusBadge(c)
                     if (c.isPrivate) Badge("private", Palette.red)
                     if (c.starred) Badge("★ starred", Palette.yellow)
+                    if (isOwner && c.status == "NEW") {
+                        AssistChip(
+                            onClick = { state.setWorkInProgress(!c.workInProgress) },
+                            enabled = !state.posting,
+                            label = { Text(if (c.workInProgress) "Mark ready for review" else "Mark work in progress") },
+                            modifier = Modifier.height(28.dp),
+                        )
+                    }
                 }
                 Meta("owner", c.owner.label)
                 Meta("project", c.project)

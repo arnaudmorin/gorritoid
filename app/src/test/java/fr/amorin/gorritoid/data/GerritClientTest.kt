@@ -95,6 +95,20 @@ class GerritClientTest {
     }
 
     @Test
+    fun wipAndReadyPostToTheirEndpoints() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200))
+        server.enqueue(MockResponse().setResponseCode(200))
+        val id = changeId("openstack/nova", 42)
+        client().setWorkInProgress(id, false)
+        client().setWorkInProgress(id, true)
+        val ready = server.takeRequest()
+        val wip = server.takeRequest()
+        assertEquals("POST /a/changes/openstack%2Fnova~42/ready", "${ready.method} ${ready.requestUrl!!.encodedPath}")
+        assertEquals("{}", ready.body.readUtf8())
+        assertEquals("POST /a/changes/openstack%2Fnova~42/wip", "${wip.method} ${wip.requestUrl!!.encodedPath}")
+    }
+
+    @Test
     fun diffEncodesThePathAsOneSegment() = runTest {
         server.enqueue(MockResponse().setBody(")]}'\n{\"content\":[{\"ab\":[\"x\"]}]}"))
         val d = client().diff(changeId("p", 1), 2, "dir/my file.py", base = 1)

@@ -398,6 +398,21 @@ class ChangeState(
         }
     }
 
+    /** Switches the change between work in progress and ready for review, then reloads. */
+    fun setWorkInProgress(wip: Boolean) {
+        posting = true
+        scope.launch {
+            runCatching { client.setWorkInProgress(id, wip) }
+                .onSuccess {
+                    report(if (wip) "Marked work in progress" else "Marked ready for review")
+                    changed()
+                    load()
+                }
+                .onFailure { report("Failed: ${it.message}") }
+            posting = false
+        }
+    }
+
     /** Posts a review on the current patch set, or on [revision], then reloads. */
     fun post(input: ReviewInput, revision: Int = this.revision, done: String, onDone: () -> Unit = {}) {
         posting = true

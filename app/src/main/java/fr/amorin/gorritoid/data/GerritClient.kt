@@ -101,6 +101,11 @@ class GerritClient(
         send("POST", url("/changes/$id/revisions/$revision/review"), body)
     }
 
+    /** Marks the change work in progress, or ready for review, which notifies its reviewers. */
+    suspend fun setWorkInProgress(id: String, wip: Boolean) {
+        send("POST", url("/changes/$id/" + if (wip) "wip" else "ready"), "{}".toRequestBody(JSON_TYPE))
+    }
+
     suspend fun setStarred(id: String, starred: Boolean) {
         val u = url("/accounts/self/starred.changes/$id")
         if (starred) send("PUT", u, ByteArray(0).toRequestBody(null)) else send("DELETE", u)
