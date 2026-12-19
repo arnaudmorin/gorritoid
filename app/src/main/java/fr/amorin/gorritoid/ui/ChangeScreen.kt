@@ -1,5 +1,9 @@
 package fr.amorin.gorritoid.ui
 
+import fr.amorin.gorritoid.data.latestCiReports
+import fr.amorin.gorritoid.data.CiReport
+import fr.amorin.gorritoid.data.CiJob
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import fr.amorin.gorritoid.data.withoutCommentCount
 import fr.amorin.gorritoid.data.CommentInfo
@@ -155,6 +159,7 @@ fun ChangeScreen(state: ChangeState, selfId: Int, onBack: () -> Unit, onFile: (S
 private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onFile: (String?) -> Unit, onOpenChange: (String, Int) -> Unit, onReply: (Thread) -> Unit, onDone: (Thread) -> Unit) {
     val rev = c.currentRevisionInfo
     val (humans, bots) = remember(c) { splitMessages(c.messages, state.settings.bots) }
+    val ciReports = remember(c) { latestCiReports(c.messages) }
     val pad = Modifier.padding(horizontal = 16.dp)
 
     LazyColumn(Modifier.fillMaxSize(), state = state.listState) {
@@ -217,6 +222,11 @@ private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, onF
                     }
                 }
             }
+        }
+
+        if (ciReports.isNotEmpty()) {
+            item { SectionTitle("CI · patch set ${ciReports.first().patchSet}", pad) }
+            items(ciReports, key = { "ci:${it.messageId}" }) { r -> CiReportCard(r, pad) }
         }
 
         item {
@@ -420,6 +430,64 @@ private fun MessageComment(cm: CommentInfo, c: ChangeInfo, onClick: (() -> Unit)
             )
         }
         LinkText(resolvePlaceholders(cm.message.trim(), c), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * The latest result of one CI pipeline: its summary (tap for the buildset),
+ * failed jobs each linking to its build, and passed jobs folded.
+ */
+@Composable
+private fun CiReportCard(r: CiReport, modifier: Modifier) {
+    val uri = LocalUriHandler.current
+    var showPassed by remember(r.messageId) { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = r.buildset.isNotEmpty()) { uri.openUri(r.buildset) }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (r.failing) "✘" else "✔", color = if (r.failing) Palette.red else Palette.green, fontWeight = FontWeight.Bold)
+            Gap(6)
+            Text(
+                buildString {
+                    append(r.author)
+                    if (r.pipeline.isNotEmpty()) append(" · ").append(r.pipeline)
+                    append(" · ").append(r.jobs.size - r.failed.size).append("/").append(r.jobs.size).append(" passed")
+                },
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
+            )
+            Text(ageText(r.date), style = MaterialTheme.typography.labelSmall, color = Palette.muted)
+        }
+        r.failed.forEach { job -> CiJobRow(job) { uri.openUri(job.url) } }
+        if (r.passed.isNotEmpty()) {
+            Text(
+                (if (showPassed) "Hide" else "Show") + " ${r.passed.size} passed",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { showPassed = !showPassed }.padding(start = 20.dp, top = 4.dp, bottom = 4.dp),
+            )
+            if (showPassed) r.passed.forEach { job -> CiJobRow(job) { uri.openUri(job.url) } }
+        }
+    }
+}
+
+@Composable
+private fun CiJobRow(job: CiJob, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            job.name, style = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            color = if (job.nonVoting) Palette.muted else MaterialTheme.colorScheme.onSurface,
+        )
+        Gap(6)
+        Text(
+            job.result + (if (job.duration.isNotEmpty()) " · ${job.duration}" else "") + (if (job.nonVoting) " · nv" else ""),
+            style = MaterialTheme.typography.labelSmall,
+            color = when {
+                job.result == "SUCCESS" -> Palette.green
+                job.passed -> Palette.muted
+                job.nonVoting -> Palette.yellow
+                else -> Palette.red
+            },
+        )
     }
 }
 

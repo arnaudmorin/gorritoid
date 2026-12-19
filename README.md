@@ -69,7 +69,8 @@ the chain sits where its most recently updated member would.
 
 ### Change
 
-Header, labels with every vote, submit requirements, reviewers and attention
+Header, labels with every vote, submit requirements, the latest CI results,
+reviewers and attention
 set, the relation chain (tap a change to open it in place of this one, so Back
 still returns to the list), the commit message (sized
 so 72 columns fit, longer lines wrap), files with their comment counts,
@@ -79,6 +80,11 @@ Each message lists the comments posted with it, as Gerrit's web UI does: the
 file and line, the commented line of code, and the text; tap one to reply to
 its thread. Inline comments also show in the diff, under their line. Links in
 messages and comments, bot messages included, open in the browser.
+
+The CI section shows, for the newest patch set with results, the latest report
+of each CI pipeline (Zuul's `check`, `gate`, …): passed out of total jobs, the
+failed jobs with their result and duration (non-voting ones marked `nv`), and
+the passed jobs folded. Tap the summary for the buildset, a job for its build.
 
 - **Message** posts a message on the change.
 - **Vote** lists the labels you may vote on, preselecting your current vote,
