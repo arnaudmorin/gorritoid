@@ -78,7 +78,7 @@ unresolved patch set comments, and messages, newest first.
 Each message lists the comments posted with it, as Gerrit's web UI does: the
 file and line, the commented line of code, and the text; tap one to reply to
 its thread. Inline comments also show in the diff, under their line. Links in
-messages and comments open in the browser.
+messages and comments, bot messages included, open in the browser.
 
 - **Message** posts a message on the change.
 - **Vote** lists the labels you may vote on, preselecting your current vote,

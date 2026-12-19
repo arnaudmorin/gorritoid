@@ -381,7 +381,7 @@ private fun MessageItem(
             if (automated) {
                 text.lines().forEach { line ->
                     val result = jobResult.find(line)?.value
-                    Text(
+                    LinkText(
                         line, style = Mono,
                         color = when (result) {
                             null -> MaterialTheme.colorScheme.onSurface
