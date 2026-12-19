@@ -1,5 +1,9 @@
 package fr.amorin.gorritoid.ui
 
+import androidx.compose.ui.graphics.Color
+import fr.amorin.gorritoid.data.LiveState
+import fr.amorin.gorritoid.data.LiveJob
+import fr.amorin.gorritoid.data.LiveRun
 import androidx.compose.material3.AssistChip
 import fr.amorin.gorritoid.data.latestCiReports
 import fr.amorin.gorritoid.data.CiReport
@@ -234,8 +238,13 @@ private fun ChangeBody(c: ChangeInfo, state: ChangeState, canWrite: Boolean, isO
             }
         }
 
+        val live = state.liveRuns
+        if (live.isNotEmpty()) {
+            item { SectionTitle("CI · patch set ${state.revision} · live", pad) }
+            items(live, key = { "live:${it.pipeline}" }) { r -> LiveRunCard(r, state.zuulStatusPage, pad) }
+        }
         if (ciReports.isNotEmpty()) {
-            item { SectionTitle("CI · patch set ${ciReports.first().patchSet}", pad) }
+            item { SectionTitle("CI · patch set ${ciReports.first().patchSet}" + if (live.isNotEmpty()) " · last results" else "", pad) }
             items(ciReports, key = { "ci:${it.messageId}" }) { r -> CiReportCard(r, pad) }
         }
 
@@ -498,6 +507,71 @@ private fun CiJobRow(job: CiJob, onClick: () -> Unit) {
                 else -> Palette.red
             },
         )
+    }
+}
+
+/**
+ * A run in progress in Zuul: how far it is, then every job not passed yet
+ * (queued, running with its progress, or failed), passed jobs folded.
+ */
+@Composable
+private fun LiveRunCard(r: LiveRun, statusPage: String?, modifier: Modifier) {
+    val uri = LocalUriHandler.current
+    var showPassed by remember(r.pipeline) { mutableStateOf(false) }
+    val passed = r.jobs.filter { it.state == LiveState.DONE && it.passed }
+    Column(modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = statusPage != null) { statusPage?.let(uri::openUri) }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (r.failing) Text("✘", color = Palette.red, fontWeight = FontWeight.Bold)
+            else CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = LiveColors.running)
+            Gap(6)
+            Text(
+                "Zuul · ${r.pipeline.ifEmpty { "queued" }} · ${r.done}/${r.jobs.size} done" + if (r.ahead) " · behind others" else "",
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+            )
+        }
+        r.jobs.filterNot { it in passed }.forEach { job -> LiveJobRow(job) { job.url?.let(uri::openUri) } }
+        if (passed.isNotEmpty()) {
+            Text(
+                (if (showPassed) "Hide" else "Show") + " ${passed.size} passed",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { showPassed = !showPassed }.padding(start = 20.dp, top = 4.dp, bottom = 4.dp),
+            )
+            if (showPassed) passed.forEach { job -> LiveJobRow(job) { job.url?.let(uri::openUri) } }
+        }
+    }
+}
+
+/** The user script's colours: queued blue, running orange, passed green, failed red (orange when non-voting). */
+private object LiveColors {
+    val queued = Color(0xFF6495ED)
+    val running = Color(0xFFFF9800)
+}
+
+@Composable
+private fun LiveJobRow(job: LiveJob, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = job.url != null, onClick = onClick).padding(start = 20.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            job.name, style = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            color = if (job.voting) MaterialTheme.colorScheme.onSurface else Palette.muted,
+        )
+        Gap(6)
+        val (text, color) = when (job.state) {
+            LiveState.QUEUED -> "QUEUED" to LiveColors.queued
+            LiveState.RUNNING -> ("RUNNING" + (job.progress?.let { " $it%" } ?: "")) to LiveColors.running
+            LiveState.DONE -> job.result.orEmpty() to when {
+                job.result == "SUCCESS" -> Palette.green
+                job.passed -> Palette.muted
+                job.voting -> Palette.red
+                else -> LiveColors.running
+            }
+        }
+        Text(text + if (job.voting) "" else " · nv", style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 

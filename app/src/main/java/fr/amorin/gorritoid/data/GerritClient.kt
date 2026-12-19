@@ -115,6 +115,6 @@ class GerritClient(
         val LIST_OPTIONS = listOf("LABELS", "DETAILED_ACCOUNTS", "SUBMITTABLE", "STAR")
         val DETAIL_OPTIONS = listOf("CURRENT_REVISION", "CURRENT_COMMIT", "CURRENT_FILES", "SUBMIT_REQUIREMENTS", "SUBMITTABLE", "STAR")
         private val JSON_TYPE = "application/json; charset=UTF-8".toMediaType()
-        private val defaultHttp = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+        internal val defaultHttp = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
     }
 }

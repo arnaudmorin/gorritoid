@@ -48,6 +48,8 @@ The same screen, reachable from the gear icon, edits:
   change page, as if they had not voted, e.g. `Arista CI` for a low-value
   third-party CI. Matched by name, display name or username.
 - **Bug URL**: where `Closes-Bug: #123` footers link to, `{id}` is replaced.
+- **Zuul URL**: the Zuul asked for live CI status, `https://zuul.opendev.org`
+  by default; empty turns it off.
 
 Settings stay in the app's private storage and are excluded from backups.
 
@@ -88,6 +90,14 @@ The CI section shows, for the newest patch set with results, the latest report
 of each CI pipeline (Zuul's `check`, `gate`, …): passed out of total jobs, the
 failed jobs with their result and duration (non-voting ones marked `nv`), and
 the passed jobs folded. Tap the summary for the buildset, a job for its build.
+
+While the change is in Zuul, a live block comes first, like the
+[gerrit_3_zuul_status](https://github.com/arnaudmorin/gerrit_3_zuul_status)
+user script: every job queued (blue), running with its progress (orange) or
+failed, refreshed every 10 seconds; tap a running job for its live console,
+the summary for Zuul's status page. When the run ends the change reloads to
+show Zuul's report. The tenant comes from Zuul's links in the change's
+messages, else from the project's first path segment.
 
 - **Mark ready for review** / **Mark work in progress**, next to the status
   on your own open changes, switches the change; going ready notifies its

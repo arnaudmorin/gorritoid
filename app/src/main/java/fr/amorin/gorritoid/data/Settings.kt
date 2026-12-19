@@ -15,6 +15,8 @@ data class Settings(
     val bots: List<String> = DEFAULT_BOTS,
     /** Accounts whose votes are hidden, e.g. a low-value third-party CI. */
     val hiddenVoters: List<String> = emptyList(),
+    /** Zuul to ask for live job status; empty turns it off. */
+    val zuulUrl: String = DEFAULT_ZUUL_URL,
     val filters: List<Filter> = DEFAULT_FILTERS,
 ) {
     val configured get() = url.isNotBlank()
@@ -22,6 +24,7 @@ data class Settings(
     companion object {
         const val DEFAULT_URL = "https://review.opendev.org"
         const val DEFAULT_BUG_URL = "https://bugs.launchpad.net/bugs/{id}"
+        const val DEFAULT_ZUUL_URL = "https://zuul.opendev.org"
         val DEFAULT_BOTS = listOf("Zuul")
         val DEFAULT_FILTERS = listOf(
             Filter("My changes", "owner:self"),
@@ -44,6 +47,7 @@ class SettingsStore(context: Context) {
         bugUrl = prefs.getString("bug_url", null) ?: Settings.DEFAULT_BUG_URL,
         bots = prefs.getString("bots", null)?.let(::splitList) ?: Settings.DEFAULT_BOTS,
         hiddenVoters = prefs.getString("hidden_voters", null)?.let(::splitList) ?: emptyList(),
+        zuulUrl = prefs.getString("zuul_url", null) ?: Settings.DEFAULT_ZUUL_URL,
         filters = prefs.getString("filters", null)
             ?.let { runCatching { json.decodeFromString(filtersSerializer, it) }.getOrNull() }
             ?: Settings.DEFAULT_FILTERS,
@@ -57,6 +61,7 @@ class SettingsStore(context: Context) {
             .putString("bug_url", s.bugUrl.trim())
             .putString("bots", s.bots.joinToString(", "))
             .putString("hidden_voters", s.hiddenVoters.joinToString(", "))
+            .putString("zuul_url", s.zuulUrl.trim().trimEnd('/'))
             .putString("filters", json.encodeToString(filtersSerializer, s.filters))
             .apply()
     }

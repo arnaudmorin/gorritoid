@@ -19,6 +19,11 @@ import fr.amorin.gorritoid.data.RelatedChange
 import fr.amorin.gorritoid.data.chainPositions
 import fr.amorin.gorritoid.data.commentsByMessage
 import fr.amorin.gorritoid.data.withoutVotesFrom
+import fr.amorin.gorritoid.data.LiveRun
+import fr.amorin.gorritoid.data.ZuulClient
+import fr.amorin.gorritoid.data.ZuulException
+import fr.amorin.gorritoid.data.liveRuns
+import fr.amorin.gorritoid.data.zuulTenant
 import fr.amorin.gorritoid.data.groupChains
 import fr.amorin.gorritoid.data.CommentInfo
 import fr.amorin.gorritoid.data.CommentInput
@@ -43,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -347,6 +353,15 @@ class ChangeState(
     var messageComments by mutableStateOf<Map<String, List<CommentInfo>>>(emptyMap())
         private set
 
+    /** Jobs of the change running or queued in Zuul now, refreshed while the page is open. */
+    var liveRuns by mutableStateOf<List<LiveRun>>(emptyList())
+        private set
+
+    /** Zuul's own status page for the change, while it has [liveRuns]. */
+    var zuulStatusPage by mutableStateOf<String?>(null)
+        private set
+    private var zuulJob: Job? = null
+
     /** The relation chain, top first; empty when the change stands alone. */
     var related by mutableStateOf<List<RelatedChange>>(emptyList())
         private set
@@ -384,6 +399,38 @@ class ChangeState(
                 messageComments = commentsByMessage(cs)
             }.onFailure { error = it.message }
             loading = false
+            watchZuul()
+        }
+    }
+
+    /**
+     * Asks Zuul every [ZUUL_POLL_MS] for the change's jobs while the page is
+     * open, as the gerrit_3_zuul_status user script does. When a run ends,
+     * reloads the change once to show Zuul's report. Stops on a Zuul that
+     * does not know the tenant.
+     */
+    private fun watchZuul() {
+        if (settings.zuulUrl.isBlank() || zuulJob?.isActive == true) return
+        val zuul = ZuulClient(settings.zuulUrl)
+        zuulJob = scope.launch {
+            while (true) {
+                val c = change ?: break
+                if (c.status != "NEW") {
+                    liveRuns = emptyList()
+                    break
+                }
+                val tenant = zuulTenant(c.messages, c.project)
+                val result = runCatching { zuul.status(tenant, c.number, revision) }
+                if ((result.exceptionOrNull() as? ZuulException)?.status in 400..499) break
+                result.getOrNull()?.let { items ->
+                    val runs = liveRuns(items, settings.zuulUrl, tenant)
+                    val ended = liveRuns.isNotEmpty() && runs.isEmpty()
+                    liveRuns = runs
+                    zuulStatusPage = "${settings.zuulUrl.trimEnd('/')}/t/$tenant/status/change/${c.number},$revision"
+                    if (ended) load()
+                }
+                delay(ZUUL_POLL_MS)
+            }
         }
     }
 
@@ -516,3 +563,5 @@ class PatchSetState(
 /** Commit message first, then files by path; the merge list is left out. */
 fun orderedPaths(paths: Collection<String>): List<String> =
     paths.filter { it != "/MERGE_LIST" }.sortedWith(compareBy({ it != "/COMMIT_MSG" }, { it }))
+
+private const val ZUUL_POLL_MS = 10_000L

@@ -54,6 +54,7 @@ fun SetupScreen(current: Settings, canGoBack: Boolean, onBack: () -> Unit, onSav
     var filters by rememberSaveable { mutableStateOf(formatFilters(current.filters)) }
     var bots by rememberSaveable { mutableStateOf(current.bots.joinToString(", ")) }
     var hiddenVoters by rememberSaveable { mutableStateOf(current.hiddenVoters.joinToString(", ")) }
+    var zuulUrl by rememberSaveable { mutableStateOf(current.zuulUrl) }
     var bugUrl by rememberSaveable { mutableStateOf(current.bugUrl) }
     var saving by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -89,6 +90,8 @@ fun SetupScreen(current: Settings, canGoBack: Boolean, onBack: () -> Unit, onSav
             )
             OutlinedTextField(bugUrl, { bugUrl = it }, field, label = { Text("Bug URL, {id} is replaced") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            OutlinedTextField(zuulUrl, { zuulUrl = it }, field, label = { Text("Zuul URL for live CI status, empty for none") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 12.dp)) }
             Button(
                 enabled = !saving && url.isNotBlank(),
@@ -99,6 +102,7 @@ fun SetupScreen(current: Settings, canGoBack: Boolean, onBack: () -> Unit, onSav
                         url = url.trim(), username = username.trim(), token = token.trim(),
                         bugUrl = bugUrl.trim().ifEmpty { Settings.DEFAULT_BUG_URL },
                         bots = splitList(bots), hiddenVoters = splitList(hiddenVoters), filters = parseFilters(filters),
+                        zuulUrl = zuulUrl.trim(),
                     )
                     onSave(s) { saving = false; error = it }
                 },
