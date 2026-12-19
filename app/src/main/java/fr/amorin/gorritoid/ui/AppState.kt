@@ -18,6 +18,7 @@ import fr.amorin.gorritoid.data.ChangeInfo
 import fr.amorin.gorritoid.data.RelatedChange
 import fr.amorin.gorritoid.data.chainPositions
 import fr.amorin.gorritoid.data.commentsByMessage
+import fr.amorin.gorritoid.data.withoutVotesFrom
 import fr.amorin.gorritoid.data.groupChains
 import fr.amorin.gorritoid.data.CommentInfo
 import fr.amorin.gorritoid.data.CommentInput
@@ -86,7 +87,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         stack.clear()
         self = null
         if (client.authenticated) viewModelScope.launch { self = runCatching { client.self() }.getOrNull() }
-        push { Screen.Changes(ListState(it, client, effectiveFilters(settings, client.authenticated), ::report)) }
+        push { Screen.Changes(ListState(it, client, effectiveFilters(settings, client.authenticated), settings.hiddenVoters, ::report)) }
     }
 
     fun saveSettings(s: Settings, onError: (String) -> Unit) {
@@ -155,6 +156,7 @@ class ListState(
     private val scope: CoroutineScope,
     val client: GerritClient,
     val filters: List<Filter>,
+    private val hiddenVoters: List<String>,
     private val report: (String) -> Unit,
 ) {
     /** Kept here, not in the screen, so the list stays put while a change is open. */
@@ -257,7 +259,7 @@ class ListState(
         job = scope.launch {
             runCatching { client.queryChanges(status.apply(query), PAGE) }
                 .onSuccess {
-                    keepPosition { raw = it }
+                    keepPosition { raw = it.map { c -> withoutVotesFrom(c, hiddenVoters) } }
                     loadChains()
                 }
                 .onFailure { if (it is CancellationException) throw it else error = it.message }
@@ -272,7 +274,7 @@ class ListState(
         job = scope.launch {
             runCatching { client.queryChanges(status.apply(query), PAGE, raw.size) }
                 .onSuccess { more ->
-                    raw = raw + more.filter { m -> raw.none { it.id == m.id } }
+                    raw = raw + more.filter { m -> raw.none { it.id == m.id } }.map { c -> withoutVotesFrom(c, hiddenVoters) }
                     loadChains()
                 }
                 .onFailure { if (it is CancellationException) throw it else error = it.message }
@@ -376,7 +378,7 @@ class ChangeState(
                 val rev = c.currentRevisionInfo?.number ?: 0
                 val p = runCatching { client.portedComments(id, rev) }.getOrDefault(emptyMap())
                 related = runCatching { client.related(id) }.getOrDefault(emptyList()).takeIf { it.size > 1 }.orEmpty()
-                change = c
+                change = withoutVotesFrom(c, settings.hiddenVoters)
                 ported = p.mapValues { (_, list) -> list.associateBy { it.id } }
                 threads = threads(cs)
                 messageComments = commentsByMessage(cs)

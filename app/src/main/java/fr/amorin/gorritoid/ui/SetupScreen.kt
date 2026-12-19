@@ -53,6 +53,7 @@ fun SetupScreen(current: Settings, canGoBack: Boolean, onBack: () -> Unit, onSav
     var token by rememberSaveable { mutableStateOf(current.token) }
     var filters by rememberSaveable { mutableStateOf(formatFilters(current.filters)) }
     var bots by rememberSaveable { mutableStateOf(current.bots.joinToString(", ")) }
+    var hiddenVoters by rememberSaveable { mutableStateOf(current.hiddenVoters.joinToString(", ")) }
     var bugUrl by rememberSaveable { mutableStateOf(current.bugUrl) }
     var saving by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -82,6 +83,10 @@ fun SetupScreen(current: Settings, canGoBack: Boolean, onBack: () -> Unit, onSav
             )
             OutlinedTextField(filters, { filters = it }, field, label = { Text("Tabs, one \"Name = query\" per line") }, minLines = 3)
             OutlinedTextField(bots, { bots = it }, field, label = { Text("Bot accounts, comma separated") }, singleLine = true)
+            OutlinedTextField(
+                hiddenVoters, { hiddenVoters = it }, field, singleLine = true,
+                label = { Text("Hide votes from, comma separated") }, placeholder = { Text("Arista CI") },
+            )
             OutlinedTextField(bugUrl, { bugUrl = it }, field, label = { Text("Bug URL, {id} is replaced") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 12.dp)) }
@@ -90,7 +95,11 @@ fun SetupScreen(current: Settings, canGoBack: Boolean, onBack: () -> Unit, onSav
                 onClick = {
                     saving = true
                     error = null
-                    val s = Settings(url.trim(), username.trim(), token.trim(), bugUrl.trim().ifEmpty { Settings.DEFAULT_BUG_URL }, splitList(bots), parseFilters(filters))
+                    val s = Settings(
+                        url = url.trim(), username = username.trim(), token = token.trim(),
+                        bugUrl = bugUrl.trim().ifEmpty { Settings.DEFAULT_BUG_URL },
+                        bots = splitList(bots), hiddenVoters = splitList(hiddenVoters), filters = parseFilters(filters),
+                    )
                     onSave(s) { saving = false; error = it }
                 },
                 modifier = Modifier.fillMaxWidth(),

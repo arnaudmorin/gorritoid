@@ -164,3 +164,25 @@ fun voteLabels(c: ChangeInfo, selfId: Int): List<VoteLabel> =
         val current = c.labels[name]?.all?.firstOrNull { it.accountId == selfId }?.value ?: 0
         VoteLabel(name, values, current)
     }
+
+/** Whether an account matches one of [names] by name, display name or username, ignoring case. */
+private fun matches(names: Set<String>, vararg ids: String) = ids.any { it.isNotEmpty() && it.lowercase() in names }
+
+/**
+ * The change with the votes of [accounts] removed from every label, as if
+ * they had not voted: for CI accounts whose votes carry little value.
+ */
+fun withoutVotesFrom(c: ChangeInfo, accounts: List<String>): ChangeInfo {
+    if (accounts.isEmpty()) return c
+    val names = accounts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    fun hidden(a: AccountInfo?) = a != null && matches(names, a.name, a.displayName, a.username)
+    return c.copy(labels = c.labels.mapValues { (_, l) ->
+        l.copy(
+            all = l.all.filterNot { matches(names, it.name, it.displayName, it.username) },
+            approved = l.approved.takeUnless(::hidden),
+            rejected = l.rejected.takeUnless(::hidden),
+            recommended = l.recommended.takeUnless(::hidden),
+            disliked = l.disliked.takeUnless(::hidden),
+        )
+    })
+}

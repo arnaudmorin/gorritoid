@@ -138,4 +138,24 @@ class ReviewTest {
         assertEquals(5, c.number)
         assertNull(c.submitted)
     }
+
+    @Test
+    fun hiddenAccountsLoseTheirVotes() {
+        val arista = ApprovalInfo(accountId = 1, name = "Arista CI", username = "arista-test", value = 1)
+        val zuulVote = ApprovalInfo(accountId = 2, name = "Zuul", value = -1)
+        val c = ChangeInfo(
+            labels = mapOf(
+                "Verified" to LabelInfo(
+                    approved = AccountInfo(name = "Arista CI"),
+                    rejected = AccountInfo(name = "Zuul"),
+                    all = listOf(arista, zuulVote),
+                ),
+            ),
+        )
+        val v = withoutVotesFrom(c, listOf(" arista ci ")).labels.getValue("Verified")
+        assertEquals(listOf(zuulVote), v.all)
+        assertNull(v.approved)
+        assertEquals("Zuul", v.rejected?.name)
+        assertEquals(c, withoutVotesFrom(c, emptyList()))
+    }
 }

@@ -13,6 +13,8 @@ data class Settings(
     val token: String = "",
     val bugUrl: String = DEFAULT_BUG_URL,
     val bots: List<String> = DEFAULT_BOTS,
+    /** Accounts whose votes are hidden, e.g. a low-value third-party CI. */
+    val hiddenVoters: List<String> = emptyList(),
     val filters: List<Filter> = DEFAULT_FILTERS,
 ) {
     val configured get() = url.isNotBlank()
@@ -41,6 +43,7 @@ class SettingsStore(context: Context) {
         token = prefs.getString("token", "") ?: "",
         bugUrl = prefs.getString("bug_url", null) ?: Settings.DEFAULT_BUG_URL,
         bots = prefs.getString("bots", null)?.let(::splitList) ?: Settings.DEFAULT_BOTS,
+        hiddenVoters = prefs.getString("hidden_voters", null)?.let(::splitList) ?: emptyList(),
         filters = prefs.getString("filters", null)
             ?.let { runCatching { json.decodeFromString(filtersSerializer, it) }.getOrNull() }
             ?: Settings.DEFAULT_FILTERS,
@@ -53,6 +56,7 @@ class SettingsStore(context: Context) {
             .putString("token", s.token.trim())
             .putString("bug_url", s.bugUrl.trim())
             .putString("bots", s.bots.joinToString(", "))
+            .putString("hidden_voters", s.hiddenVoters.joinToString(", "))
             .putString("filters", json.encodeToString(filtersSerializer, s.filters))
             .apply()
     }
